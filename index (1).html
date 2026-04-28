@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="MedQueue - A smart clinic appointment booking system with priority-based patient scheduling and doctor availability management.">
+    <title>MedQueue — Clinic Appointment System</title>
+
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Navbar -->
+        <nav class="navbar navbar-expand-lg navbar-dark fixed-top" id="mainNavbar">
+            <div class="container">
+                <a class="navbar-brand d-flex align-items-center" href="#" @click.prevent="currentPage = 'home'">
+                    <i class="bi bi-heart-pulse-fill me-2 brand-icon"></i>
+                    <span class="brand-text">MedQueue</span>
+                </a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navContent" id="navToggler">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="navContent">
+                    <ul class="navbar-nav ms-auto">
+                        <li class="nav-item" v-for="page in navItems" :key="page.id">
+                            <a class="nav-link" :class="{ active: currentPage === page.id }" href="#"
+                               @click.prevent="currentPage = page.id" :id="'nav-' + page.id">
+                                <i :class="page.icon" class="me-1"></i> {{ page.label }}
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+
+        <!-- ==================== HOME PAGE — DASHBOARD ==================== -->
+        <section v-if="currentPage === 'home'" class="page-section" id="homePage">
+            <div class="container pt-4">
+                <!-- Greeting -->
+                <div class="dashboard-greeting">
+                    <h1 class="greeting-text">{{ greetingMessage }}</h1>
+                    <p class="greeting-sub">{{ todayFormatted }} &middot; {{ appointments.length }} appointment{{ appointments.length !== 1 ? 's' : '' }} in the system</p>
+                </div>
+
+                <!-- Stat Cards -->
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-lg-3">
+                        <div class="dash-stat-card">
+                            <div class="dash-stat-icon green"><i class="bi bi-people-fill"></i></div>
+                            <div>
+                                <div class="dash-stat-value">{{ doctors.length }}</div>
+                                <div class="dash-stat-label">Total Doctors</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="dash-stat-card">
+                            <div class="dash-stat-icon blue"><i class="bi bi-check2-circle"></i></div>
+                            <div>
+                                <div class="dash-stat-value">{{ availableDoctors.length }}</div>
+                                <div class="dash-stat-label">Available Now</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="dash-stat-card">
+                            <div class="dash-stat-icon amber"><i class="bi bi-calendar-check"></i></div>
+                            <div>
+                                <div class="dash-stat-value">{{ appointments.length }}</div>
+                                <div class="dash-stat-label">Booked</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-lg-3">
+                        <div class="dash-stat-card">
+                            <div class="dash-stat-icon red"><i class="bi bi-exclamation-triangle"></i></div>
+                            <div>
+                                <div class="dash-stat-value">{{ countBySeverity('critical') + countBySeverity('high') }}</div>
+                                <div class="dash-stat-label">Urgent Cases</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <a class="quick-action" @click.prevent="currentPage = 'book'" href="#" id="quickBook">
+                            <div class="quick-action-icon"><i class="bi bi-calendar-plus"></i></div>
+                            <h6>Book Appointment</h6>
+                            <p>Schedule a new patient visit with auto-priority</p>
+                        </a>
+                    </div>
+                    <div class="col-md-4">
+                        <a class="quick-action" @click.prevent="currentPage = 'doctors'" href="#" id="quickDoctors">
+                            <div class="quick-action-icon"><i class="bi bi-person-badge"></i></div>
+                            <h6>View Doctors</h6>
+                            <p>Browse specialists and their availability</p>
+                        </a>
+                    </div>
+                    <div class="col-md-4">
+                        <a class="quick-action" @click.prevent="currentPage = 'queue'" href="#" id="quickQueue">
+                            <div class="quick-action-icon"><i class="bi bi-list-ol"></i></div>
+                            <h6>Patient Queue</h6>
+                            <p>View priority-ranked patient list</p>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Bottom panels -->
+                <div class="row g-4 mb-5">
+                    <!-- Recent Appointments -->
+                    <div class="col-lg-7">
+                        <div class="dash-panel">
+                            <div class="dash-panel-header">
+                                <h6><i class="bi bi-clock-history"></i> Recent Appointments</h6>
+                                <a href="#" class="text-decoration-none small" style="color: var(--secondary);" @click.prevent="currentPage = 'queue'">View all &rarr;</a>
+                            </div>
+                            <ul class="activity-list" v-if="sortedAppointments.length > 0">
+                                <li class="activity-item" v-for="apt in sortedAppointments.slice(0, 5)" :key="apt.id">
+                                    <span class="activity-dot" :class="apt.severity"></span>
+                                    <div>
+                                        <strong>{{ apt.name }}</strong>
+                                        <span class="text-muted"> &mdash; {{ getDoctorName(apt.doctorId) }}</span>
+                                    </div>
+                                    <span class="activity-meta">{{ apt.date }}</span>
+                                </li>
+                            </ul>
+                            <div v-else class="text-center py-4">
+                                <i class="bi bi-inbox text-muted" style="font-size:1.5rem;"></i>
+                                <p class="text-muted mb-0 mt-2 small">No appointments yet</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Doctor Availability -->
+                    <div class="col-lg-5">
+                        <div class="dash-panel">
+                            <div class="dash-panel-header">
+                                <h6><i class="bi bi-person-check"></i> Doctor Status</h6>
+                                <a href="#" class="text-decoration-none small" style="color: var(--secondary);" @click.prevent="currentPage = 'doctors'">View all &rarr;</a>
+                            </div>
+                            <div>
+                                <div class="doc-avail-item" v-for="doc in doctors.slice(0, 6)" :key="doc.id">
+                                    <div class="doc-avail-avatar" :style="{ background: doc.color }">{{ doc.initials }}</div>
+                                    <div>
+                                        <div class="doc-avail-name">{{ doc.name }}</div>
+                                        <div class="doc-avail-spec">{{ doc.specialization }}</div>
+                                    </div>
+                                    <span class="avail-badge" :class="doc.available ? 'on' : 'off'">
+                                        {{ doc.available ? 'Available' : 'Away' }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== DOCTORS PAGE ==================== -->
+        <section v-if="currentPage === 'doctors'" class="page-section" id="doctorsPage">
+            <div class="container pt-5">
+                <h2 class="section-title mb-2">Our Doctors</h2>
+                <p class="text-muted mb-4">Browse available specialists and their schedules.</p>
+
+                <!-- Filter -->
+                <div class="row mb-4">
+                    <div class="col-md-6">
+                        <div class="input-group search-bar">
+                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control" placeholder="Search by name or specialization..."
+                                   v-model="doctorSearch" id="doctorSearchInput">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <select class="form-select custom-select" v-model="specFilter" id="specFilterSelect">
+                            <option value="">All Specializations</option>
+                            <option v-for="spec in specializations" :key="spec" :value="spec">{{ spec }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Doctor Cards -->
+                <div class="row g-4">
+                    <div class="col-md-6 col-lg-4" v-for="doctor in filteredDoctors" :key="doctor.id">
+                        <div class="doctor-card p-4" :class="{ 'unavailable': !doctor.available }">
+                            <div class="d-flex align-items-center mb-3">
+                                <div class="doctor-avatar" :style="{ background: doctor.color }">
+                                    {{ doctor.initials }}
+                                </div>
+                                <div class="ms-3">
+                                    <h5 class="mb-0">{{ doctor.name }}</h5>
+                                    <small class="text-muted">{{ doctor.specialization }}</small>
+                                </div>
+                                <span class="badge ms-auto" :class="doctor.available ? 'bg-success-soft' : 'bg-danger-soft'">
+                                    {{ doctor.available ? 'Available' : 'Unavailable' }}
+                                </span>
+                            </div>
+                            <div class="doctor-details">
+                                <div class="detail-row">
+                                    <i class="bi bi-clock"></i>
+                                    <span>{{ doctor.timing }}</span>
+                                </div>
+                                <div class="detail-row">
+                                    <i class="bi bi-geo-alt"></i>
+                                    <span>Room {{ doctor.room }}</span>
+                                </div>
+                                <div class="detail-row">
+                                    <i class="bi bi-star-fill" style="color: var(--accent-warm);"></i>
+                                    <span>{{ doctor.experience }} years exp.</span>
+                                </div>
+                            </div>
+                            <!-- Appointment Indicator -->
+                            <div class="appt-indicator" :class="futureAppointmentCount(doctor.id) > 0 ? 'has-appointments' : 'no-appointments'">
+                                <i :class="futureAppointmentCount(doctor.id) > 0 ? 'bi bi-calendar-check-fill' : 'bi bi-calendar-x'"></i>
+                                <span v-if="futureAppointmentCount(doctor.id) > 0">
+                                    {{ futureAppointmentCount(doctor.id) }} upcoming appointment{{ futureAppointmentCount(doctor.id) !== 1 ? 's' : '' }}
+                                </span>
+                                <span v-else>No upcoming appointments</span>
+                            </div>
+                            <button class="btn btn-primary w-100 mt-3"
+                                    :disabled="!doctor.available"
+                                    @click="selectDoctor(doctor)" :id="'bookDoc-' + doctor.id">
+                                <i class="bi bi-calendar-plus me-1"></i>
+                                {{ doctor.available ? 'Book Appointment' : 'Not Available' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="filteredDoctors.length === 0" class="text-center py-5">
+                    <i class="bi bi-emoji-frown display-4 text-muted"></i>
+                    <p class="text-muted mt-3">No doctors match your search.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== BOOK APPOINTMENT PAGE ==================== -->
+        <section v-if="currentPage === 'book'" class="page-section" id="bookPage">
+            <div class="container pt-5">
+                <h2 class="section-title mb-2">Book an Appointment</h2>
+                <p class="text-muted mb-4">Fill in patient details. Priority is auto-calculated.</p>
+
+                <div class="row g-4">
+                    <div class="col-lg-7">
+                        <form @submit.prevent="submitAppointment" class="booking-form p-4" id="appointmentForm">
+                            <h5 class="form-section-title mb-3"><i class="bi bi-person me-2"></i>Patient Information</h5>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Full Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" v-model="form.name"
+                                           required pattern="[A-Za-z\s]{2,50}" title="Enter a valid name (2-50 letters)"
+                                           placeholder="John Doe" id="patientNameInput">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Age <span class="text-danger">*</span></label>
+                                    <input type="number" class="form-control" v-model.number="form.age"
+                                           required min="0" max="120" placeholder="e.g. 35" id="patientAgeInput">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Gender <span class="text-danger">*</span></label>
+                                    <select class="form-select" v-model="form.gender" required id="patientGenderSelect">
+                                        <option value="">Select Gender</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Phone <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" v-model="form.phone"
+                                           required pattern="[0-9]{10}" title="Enter a 10-digit phone number"
+                                           placeholder="9876543210" id="patientPhoneInput">
+                                </div>
+                            </div>
+
+                            <h5 class="form-section-title mb-3 mt-4"><i class="bi bi-clipboard2-pulse me-2"></i>Medical Details</h5>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Select Doctor <span class="text-danger">*</span></label>
+                                    <select class="form-select" v-model="form.doctorId" required id="selectDoctorInput">
+                                        <option value="">Choose a Doctor</option>
+                                        <option v-for="d in availableDoctors" :key="d.id" :value="d.id">
+                                            {{ d.name }} — {{ d.specialization }}
+                                        </option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Condition Severity <span class="text-danger">*</span></label>
+                                    <select class="form-select" v-model="form.severity" required id="severitySelect">
+                                        <option value="">Select Severity</option>
+                                        <option value="critical">Critical / Emergency</option>
+                                        <option value="high">High — Needs urgent care</option>
+                                        <option value="moderate">Moderate — Can wait a bit</option>
+                                        <option value="low">Low — Routine checkup</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label">Symptoms / Notes</label>
+                                    <textarea class="form-control" rows="3" v-model="form.symptoms"
+                                              placeholder="Describe symptoms briefly..." id="symptomsInput"></textarea>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Preferred Date <span class="text-danger">*</span></label>
+                                    <input type="date" class="form-control" v-model="form.date" required
+                                           :min="todayDate" id="dateInput">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Preferred Time Slot <span class="text-danger">*</span></label>
+                                    <select class="form-select" v-model="form.timeSlot" required id="timeSlotSelect"
+                                            :disabled="!form.doctorId">
+                                        <option value="">{{ form.doctorId ? 'Choose a Time Slot' : 'Select a doctor first' }}</option>
+                                        <option v-for="slot in availableTimeSlots" :key="slot.value"
+                                                :value="slot.value" :disabled="slot.taken">
+                                            {{ slot.label }}{{ slot.taken ? ' — Booked' : '' }}
+                                        </option>
+                                    </select>
+                                    <small class="text-muted" v-if="form.doctorId && availableTimeSlots.length === 0">
+                                        No slots available for this doctor.
+                                    </small>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Has Prior Appointment?</label>
+                                    <select class="form-select" v-model="form.returning" id="returningSelect">
+                                        <option value="no">No — First Visit</option>
+                                        <option value="yes">Yes — Follow-up</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-lg w-100 mt-4" id="submitBookingBtn">
+                                <i class="bi bi-check-circle me-2"></i>Confirm Booking
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Live Priority Preview -->
+                    <div class="col-lg-5">
+                        <div class="priority-preview p-4">
+                            <h5 class="mb-3"><i class="bi bi-speedometer2 me-2"></i>Priority Score Preview</h5>
+                            <div class="priority-gauge-container">
+                                <div class="priority-gauge">
+                                    <div class="gauge-fill" :style="{ width: priorityPercent + '%', background: priorityColor }"></div>
+                                </div>
+                                <div class="d-flex justify-content-between mt-1">
+                                    <small class="text-muted">Low</small>
+                                    <small class="fw-bold" :style="{ color: priorityColor }">{{ livePriorityScore }} / 100</small>
+                                    <small class="text-muted">Critical</small>
+                                </div>
+                            </div>
+                            <div class="priority-breakdown mt-4">
+                                <h6 class="mb-3">Score Breakdown</h6>
+                                <div class="breakdown-item" v-for="b in priorityBreakdown" :key="b.label">
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <span>{{ b.label }}</span>
+                                        <span class="fw-bold">+{{ b.points }}</span>
+                                    </div>
+                                    <div class="progress progress-thin">
+                                        <div class="progress-bar" :style="{ width: (b.points / b.max * 100) + '%', background: priorityColor }"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="priority-label-box mt-4 text-center" :class="'priority-' + priorityLevel">
+                                <i :class="priorityLevelIcon"></i>
+                                <span class="ms-2 fw-bold">{{ priorityLevelText }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== QUEUE PAGE ==================== -->
+        <section v-if="currentPage === 'queue'" class="page-section" id="queuePage">
+            <div class="container pt-5">
+                <h2 class="section-title mb-2">Patient Queue</h2>
+                <p class="text-muted mb-4">Patients ranked by priority score. Higher score = seen first.</p>
+
+                <!-- Sort Controls -->
+                <div class="row mb-4 align-items-center" v-if="appointments.length > 0">
+                    <div class="col-md-6 col-lg-5">
+                        <label class="form-label small text-muted mb-1" for="queueSortSelect">
+                            <i class="bi bi-sort-down me-1"></i>Sort queue by
+                        </label>
+                        <select class="form-select custom-select" v-model="queueSort" id="queueSortSelect">
+                            <option value="priority">Priority Score (highest first)</option>
+                            <option value="priority-asc">Priority Score (lowest first)</option>
+                            <option value="chronological">Appointment Date &amp; Time (earliest first)</option>
+                            <option value="chronological-desc">Appointment Date &amp; Time (latest first)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Summary Cards -->
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-md-3">
+                        <div class="mini-stat p-3 text-center">
+                            <div class="mini-stat-value">{{ appointments.length }}</div>
+                            <div class="mini-stat-label">Total</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="mini-stat p-3 text-center critical-bg">
+                            <div class="mini-stat-value">{{ countBySeverity('critical') }}</div>
+                            <div class="mini-stat-label">Critical</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="mini-stat p-3 text-center high-bg">
+                            <div class="mini-stat-value">{{ countBySeverity('high') }}</div>
+                            <div class="mini-stat-label">High</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="mini-stat p-3 text-center low-bg">
+                            <div class="mini-stat-value">{{ countBySeverity('low') + countBySeverity('moderate') }}</div>
+                            <div class="mini-stat-label">Normal</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Queue Table -->
+                <div class="table-responsive queue-table-wrap" v-if="sortedAppointments.length > 0">
+                    <table class="table queue-table" id="queueTable">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Patient</th>
+                                <th>Age</th>
+                                <th>Doctor</th>
+                                <th>Severity</th>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Priority Score</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(apt, index) in sortedAppointments" :key="apt.id" :class="'severity-row-' + apt.severity">
+                                <td><span class="queue-rank">{{ index + 1 }}</span></td>
+                                <td>
+                                    <strong>{{ apt.name }}</strong>
+                                    <br><small class="text-muted">{{ apt.phone }}</small>
+                                </td>
+                                <td>{{ apt.age }}</td>
+                                <td>{{ getDoctorName(apt.doctorId) }}</td>
+                                <td>
+                                    <span class="badge" :class="severityBadge(apt.severity)">
+                                        {{ apt.severity }}
+                                    </span>
+                                </td>
+                                <td>{{ apt.date }}</td>
+                                <td>{{ formatTimeSlot(apt.timeSlot) }}</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="score-bar-mini">
+                                            <div class="score-bar-fill" :style="{ width: apt.priority + '%', background: getScoreColor(apt.priority) }"></div>
+                                        </div>
+                                        <strong :style="{ color: getScoreColor(apt.priority) }">{{ apt.priority }}</strong>
+                                    </div>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-danger" @click="removeAppointment(apt.id)" title="Cancel">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else class="text-center py-5">
+                    <i class="bi bi-inbox display-4 text-muted"></i>
+                    <p class="text-muted mt-3">No appointments booked yet.</p>
+                    <button class="btn btn-primary" @click="currentPage = 'book'">Book First Appointment</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== SUCCESS MODAL ==================== -->
+        <div class="modal-overlay" v-if="showModal" @click.self="showModal = false">
+            <div class="success-modal">
+                <div class="modal-icon">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+                <h4>Appointment Booked!</h4>
+                <p class="text-muted">Patient <strong>{{ lastBooked.name }}</strong> has been added to the queue.</p>
+                <div class="modal-info">
+                    <div><strong>Doctor:</strong> {{ getDoctorName(lastBooked.doctorId) }}</div>
+                    <div><strong>Date:</strong> {{ lastBooked.date }}</div>
+                    <div><strong>Time:</strong> {{ formatTimeSlot(lastBooked.timeSlot) }}</div>
+                    <div><strong>Priority Score:</strong> <span class="fw-bold" :style="{ color: getScoreColor(lastBooked.priority) }">{{ lastBooked.priority }}</span></div>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <button class="btn btn-primary flex-fill" @click="showModal = false; currentPage = 'queue'" id="viewQueueBtn">
+                        View Queue
+                    </button>
+                    <button class="btn btn-outline-secondary flex-fill" @click="showModal = false" id="closeModalBtn">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="app-footer text-center py-4 mt-5">
+            <p class="mb-0 text-muted">
+                <i class="bi bi-heart-pulse-fill me-1"></i> MedQueue &copy; 2026 — Clinic Appointment System
+            </p>
+        </footer>
+    </div>
+
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Vue.js 2 -->
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.js"></script>
+    <!-- App -->
+    <script src="app.js"></script>
+</body>
+</html>
